@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Криптоанализатор PRO</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #131722; color: #d1d4dc; font-family: Arial, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+        .controls { display: flex; align-items: center; gap: 20px; padding: 10px 20px; background: #1e222d; border-bottom: 1px solid #2a2e39; flex-wrap: wrap; }
+        select { padding: 5px 10px; background: #2a2e39; color: #d1d4dc; border: 1px solid #363c4e; border-radius: 4px; }
+        .price-block { display: flex; gap: 20px; align-items: baseline; margin-left: auto; }
+        .price { font-size: 24px; font-weight: bold; color: white; }
+        .change { font-size: 16px; }
+        .charts { display: flex; flex-direction: column; flex: 1; }
+        #chart { flex: 3; }
+        #volume-chart { flex: 1; }
+        .analysis { display: flex; gap: 15px; padding: 10px 20px; background: #1e222d; border-top: 1px solid #2a2e39; flex-wrap: wrap; align-items: center; }
+        .signal-box { font-size: 20px; font-weight: bold; padding: 5px 10px; border-radius: 4px; background: #2a2e39; cursor: pointer; user-select: none; }
+        .metric { font-size: 14px; color: #787b86; }
+        .metric span { color: #d1d4dc; font-weight: bold; }
+        .patterns { display: flex; gap: 10px; align-items: center; }
+        .pattern-badge { background: #363c4e; color: #ffb74d; padding: 3px 8px; border-radius: 3px; font-size: 13px; }
+        .levels { margin-left: 20px; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.6); }
+        .modal-content { background-color: #1e222d; margin: 5% auto; padding: 20px; border: 1px solid #363c4e; width: 600px; max-width: 90%; border-radius: 8px; color: #d1d4dc; }
+        .modal-close { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        .modal-close:hover { color: white; }
+        .modal h2 { margin-top: 0; }
+        .modal table { width: 100%; border-collapse: collapse; margin: 15px 0; }
+        .modal td { padding: 6px; border-bottom: 1px solid #2a2e39; }
+        .modal .positive { color: #26a69a; } .modal .negative { color: #ef5350; }
+        .notifications { position: fixed; top: 10px; right: 10px; width: 300px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+        .notification { background: #2a2e39; border-left: 4px solid #26a69a; padding: 10px; border-radius: 4px; cursor: pointer; animation: slideIn 0.3s; display: flex; justify-content: space-between; align-items: center; }
+        .notification.sell { border-left-color: #ef5350; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div class="controls">
+        <label>Монета:
+            <select id="symbolSelect">
+                <option value="BTCUSDT">BTC/USDT</option>
+                <option value="ETHUSDT">ETH/USDT</option>
+                <option value="BNBUSDT">BNB/USDT</option>
+                <option value="XRPUSDT">XRP/USDT</option>
+                <option value="ADAUSDT">ADA/USDT</option>
+                <option value="SOLUSDT">SOL/USDT</option>
+                <option value="DOGEUSDT">DOGE/USDT</option>
+                <option value="DOTUSDT">DOT/USDT</option>
+                <option value="MATICUSDT">MATIC/USDT</option>
+                <option value="LTCUSDT">LTC/USDT</option>
+                <option value="AVAXUSDT">AVAX/USDT</option>
+                <option value="LINKUSDT">LINK/USDT</option>
+                <option value="ATOMUSDT">ATOM/USDT</option>
+                <option value="UNIUSDT">UNI/USDT</option>
+                <option value="ETCUSDT">ETC/USDT</option>
+                <option value="FILUSDT">FIL/USDT</option>
+                <option value="APTUSDT">APT/USDT</option>
+                <option value="OPUSDT">OP/USDT</option>
+                <option value="NEARUSDT">NEAR/USDT</option>
+                <option value="INJUSDT">INJ/USDT</option>
+            </select>
+        </label>
+        <label>Таймфрейм:
+            <select id="intervalSelect">
+                <option value="1m">1 мин</option>
+                <option value="5m">5 мин</option>
+                <option value="15m">15 мин</option>
+                <option value="1h">1 час</option>
+                <option value="4h">4 часа</option>
+            </select>
+        </label>
+        <div class="price-block">
+            <span class="price" id="priceDisplay">---</span>
+            <span class="change" id="changeDisplay">24ч: ---</span>
+        </div>
+    </div>
+    <div class="charts">
+        <div id="chart"></div>
+        <div id="volume-chart"></div>
+    </div>
+    <div class="analysis">
+        <span id="signalDisplay" class="signal-box" title="Нажми для объяснения">СИГНАЛ: ⚪</span>
+        <div class="metric">Уверенность: <span id="confidenceDisplay">--%</span></div>
+        <div class="metric">RSI: <span id="rsiDisplay">--</span></div>
+        <div class="metric">MACD: <span id="macdDisplay">--</span></div>
+        <div class="metric">До свечи: <span id="timerDisplay">--</span></div>
+        <div class="patterns">
+            <span style="color:#787b86;">Паттерны: </span>
+            <span id="patternsDisplay">---</span>
+        </div>
+        <div class="levels metric">
+            Поддержка: <span id="supportDisplay">--</span> | Сопротивление: <span id="resistanceDisplay">--</span>
+        </div>
+        <div class="metric">
+            Стоп-лосс: <span id="stopLossDisplay">--</span> | Тейк-профит: <span id="takeProfitDisplay">--</span>
+        </div>
+    </div>
+
+    <div id="signalModal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close" id="closeModal">&times;</span>
+            <h2 id="modalTitle">Объяснение сигнала</h2>
+            <table id="modalTable"></table>
+            <p id="modalConclusion"></p>
+        </div>
+    </div>
+
+    <div class="notifications" id="notificationsContainer"></div>
+
+    <script>
+        // ========== ЗАМЕНИ НА СВОЙ WORKER URL ==========
+        const WORKER_URL = 'https://a80cb112.xz-3or.pages.dev';  // ← сюда вставь настоящий адрес Worker'а
+
+        function initApp() {
+            // ========== DOM ==========
+            const symbolSelect = document.getElementById('symbolSelect');
+            const intervalSelect = document.getElementById('intervalSelect');
+            const priceDisplay = document.getElementById('priceDisplay');
+            const changeDisplay = document.getElementById('changeDisplay');
+            const signalDisplay = document.getElementById('signalDisplay');
+            const confidenceDisplay = document.getElementById('confidenceDisplay');
+            const rsiDisplay = document.getElementById('rsiDisplay');
+            const macdDisplay = document.getElementById('macdDisplay');
+            const timerDisplay = document.getElementById('timerDisplay');
+            const patternsDisplay = document.getElementById('patternsDisplay');
+            const supportDisplay = document.getElementById('supportDisplay');
+            const resistanceDisplay = document.getElementById('resistanceDisplay');
+            const stopLossDisplay = document.getElementById('stopLossDisplay');
+            const takeProfitDisplay = document.getElementById('takeProfitDisplay');
+            const modal = document.getElementById('signalModal');
+            const closeModal = document.getElementById('closeModal');
+            const modalTitle = document.getElementById('modalTitle');
+            const modalTable = document.getElementById('modalTable');
+            const modalConclusion = document.getElementById('modalConclusion');
+            const notificationsContainer = document.getElementById('notificationsContainer');
+
+            const INTERVAL_MS = { '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000 };
+            const ALL_COINS = Array.from(symbolSelect.options).map(o => o.value);
+            let currentSymbol = symbolSelect.value;
+            let currentInterval = intervalSelect.value;
+            let lastClose = 0;
+            let lastNotified = {};
+            let lastAnalysisData = null;
+
+            // ========== Графики ==========
+            const chart = LightweightCharts.createChart(document.getElementById('chart'), {
+                layout: { background: { type: 'solid', color: '#131722' }, textColor: '#d1d4dc' },
+                grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } },
+                crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+                rightPriceScale: { borderColor: '#2a2e39' },
+                timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: false },
+            });
+            const volumeChart = LightweightCharts.createChart(document.getElementById('volume-chart'), {
+                layout: { background: { type: 'solid', color: '#131722' }, textColor: '#d1d4dc' },
+                grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } },
+                rightPriceScale: { borderColor: '#2a2e39' },
+                timeScale: { borderColor: '#2a2e39', visible: false },
+            });
+            const candleSeries = chart.addCandlestickSeries({
+                upColor: '#26a69a', downColor: '#ef5350',
+                borderUpColor: '#26a69a', borderDownColor: '#ef5350',
+                wickUpColor: '#26a69a', wickDownColor: '#ef5350',
+            });
+            const volumeSeries = volumeChart.addHistogramSeries({
+                priceFormat: { type: 'volume' }, priceScaleId: '',
+            });
+            volumeChart.priceScale('').applyOptions({ scaleMargins: { top: 0.1, bottom: 0 } });
+
+            const sma20Line = chart.addLineSeries({ color: '#ff9800', lineWidth: 1 });
+            const sma50Line = chart.addLineSeries({ color: '#2196f3', lineWidth: 1 });
+            const bollUpper = chart.addLineSeries({ color: '#9c27b0', lineWidth: 1, lineStyle: 2 });
+            const bollLower = chart.addLineSeries({ color: '#9c27b0', lineWidth: 1, lineStyle: 2 });
+            let extraLines = [];
+
+            // ========== API через Worker ==========
+            async function fetchKlines(symbol, interval) {
+                const resp = await fetch(`${WORKER_URL}/api/klines?symbol=${symbol}&interval=${interval}&limit=300`);
+                const data = await resp.json();
+                if (data.error) throw new Error(data.error);
+                return data;
+            }
+            async function fetchPrice(symbol) {
+                const resp = await fetch(`${WORKER_URL}/api/price?symbol=${symbol}`);
+                const data = await resp.json();
+                if (data.error) throw new Error(data.error);
+                return data.price;
+            }
+
+            async function updatePriceOnly() {
+                try {
+                    const price = await fetchPrice(currentSymbol);
+                    priceDisplay.textContent = `${price.toFixed(2)} USDT`;
+                    if (lastClose) {
+                        const change = ((price - lastClose) / lastClose) * 100;
+                        changeDisplay.textContent = `24ч: ${change >= 0 ? '+' : ''}${change.toFixed(2)}%`;
+                        changeDisplay.style.color = change >= 0 ? '#26a69a' : '#ef5350';
+                    } else {
+                        changeDisplay.textContent = '24ч: ---';
+                    }
+                } catch (e) { console.error(e); }
+            }
+
+            // ========== Индикаторы (полные, без сокращений) ==========
+            function SMA(d,p){ const r=[]; for(let i=0;i<d.length;i++){ if(i<p-1){ r.push(null); continue; } let s=0; for(let j=i-p+1;j<=i;j++) s+=d[j].close; r.push(s/p); } return r; }
+            function EMA(d,p){ const r=[], k=2/(p+1); let prev=d[0].close; r.push(prev); for(let i=1;i<d.length;i++){ const v=d[i].close*k+prev*(1-k); r.push(v); prev=v; } return r; }
+            function RSI(d,p=14){ const r=[]; let g=0,l=0; for(let i=0;i<d.length;i++){ if(i===0){ r.push(null); continue; } const diff=d[i].close-d[i-1].close; if(i<=p){ if(diff>0)g+=diff;else l-=diff; if(i<p){ r.push(null); continue; } let ag=g/p,al=l/p; if(al===0){ r.push(100); continue; } const rs=ag/al; r.push(100-100/(1+rs)); } else { let ag=(g*(p-1)+(diff>0?diff:0))/p,al=(l*(p-1)+(diff<0?-diff:0))/p; g=ag*p;l=al*p; if(al===0){ r.push(100); continue; } const rs=ag/al; r.push(100-100/(1+rs)); } } return r; }
+            function MACD(d,fast=12,slow=26,signal=9){ const ef=EMA(d,fast),es=EMA(d,slow); const ml=ef.map((v,i)=>v-es[i]); const sl=[],k=2/(signal+1); let prev=ml[0]; sl.push(prev); for(let i=1;i<ml.length;i++){ prev=ml[i]*k+prev*(1-k); sl.push(prev); } return {macdLine:ml,signalLine:sl}; }
+            function Bollinger(d,p=20,std=2){ const sma=SMA(d,p); const up=[],lo=[]; for(let i=0;i<d.length;i++){ if(sma[i]===null){ up.push(null); lo.push(null); continue; } let ss=0; for(let j=i-p+1;j<=i;j++) ss+=Math.pow(d[j].close-sma[i],2); const stdv=Math.sqrt(ss/p); up.push(sma[i]+std*stdv); lo.push(sma[i]-std*stdv); } return {upper:up,middle:sma,lower:lo}; }
+            function Stochastic(d,kP=14,dP=3){ const k=[],dL=[]; for(let i=0;i<d.length;i++){ if(i<kP-1){ k.push(null); dL.push(null); continue; } let hi=-Infinity,lo=Infinity; for(let j=i-kP+1;j<=i;j++){ if(d[j].high>hi)hi=d[j].high; if(d[j].low<lo)lo=d[j].low; } const diff=hi-lo; k.push(diff===0?50:((d[i].close-lo)/diff)*100); if(i>=kP+dP-2){ let s=0; for(let j=i-dP+1;j<=i;j++) s+=k[j]; dL.push(s/dP); } else dL.push(null); } return {k,d:dL}; }
+            function ADX(d,p=14){ const tr=[],pDM=[],mDM=[]; for(let i=1;i<d.length;i++){ const up=d[i].high-d[i-1].high,down=d[i-1].low-d[i].low; pDM.push((up>down&&up>0)?up:0); mDM.push((down>up&&down>0)?down:0); const trV=Math.max(d[i].high-d[i].low,Math.abs(d[i].high-d[i-1].close),Math.abs(d[i].low-d[i-1].close)); tr.push(trV); } const sTR=[tr[0]],sPDM=[pDM[0]],sMDM=[mDM[0]]; const a=1/p; for(let i=1;i<tr.length;i++){ sTR.push(sTR[i-1]+a*(tr[i]-sTR[i-1])); sPDM.push(sPDM[i-1]+a*(pDM[i]-sPDM[i-1])); sMDM.push(sMDM[i-1]+a*(mDM[i]-sMDM[i-1])); } const pDI=sPDM.map((v,i)=>v/sTR[i]*100),mDI=sMDM.map((v,i)=>v/sTR[i]*100); const dx=pDI.map((v,i)=>Math.abs(v-mDI[i])/(v+mDI[i])*100); const adx=[dx[0]]; for(let i=1;i<dx.length;i++) adx.push(adx[i-1]+a*(dx[i]-adx[i-1])); const full=Array(d.length).fill(null); for(let i=0;i<adx.length;i++) full[i+1]=adx[i]; return {adx:full,plusDI:[null].concat(pDI),minusDI:[null].concat(mDI)}; }
+            function Ichimoku(d,t=9,k=26,sb=52){ const ts=[],ks=[],sa=[],sbA=[]; for(let i=0;i<d.length;i++){ if(i<t-1)ts.push(null); else{ let hi=-Infinity,lo=Infinity; for(let j=i-t+1;j<=i;j++){ if(d[j].high>hi)hi=d[j].high; if(d[j].low<lo)lo=d[j].low; } ts.push((hi+lo)/2); } if(i<k-1)ks.push(null); else{ let hi=-Infinity,lo=Infinity; for(let j=i-k+1;j<=i;j++){ if(d[j].high>hi)hi=d[j].high; if(d[j].low<lo)lo=d[j].low; } ks.push((hi+lo)/2); } if(i<k+t-1)sa.push(null); else sa.push((ts[i-k]+ks[i-k])/2); if(i<k+sb-1)sbA.push(null); else{ let hi=-Infinity,lo=Infinity; for(let j=i-k-sb+1;j<=i-k;j++){ if(d[j].high>hi)hi=d[j].high; if(d[j].low<lo)lo=d[j].low; } sbA.push((hi+lo)/2); } } return {tenkan:ts,kijun:ks,senkouA:sa,senkouB:sbA}; }
+            function OBV(d){ const o=[0]; for(let i=1;i<d.length;i++){ const prev=o[i-1]; if(d[i].close>d[i-1].close)o.push(prev+d[i].volume); else if(d[i].close<d[i-1].close)o.push(prev-d[i].volume); else o.push(prev); } return o; }
+            function detectCandlePatterns(candles){ const len=candles.length; if(len<5)return[]; const c=candles,last=len-1,prev=last-1,prev2=last-2; const body=i=>Math.abs(c[i].close-c[i].open),upper=i=>c[i].high-Math.max(c[i].open,c[i].close),lower=i=>Math.min(c[i].open,c[i].close)-c[i].low,bull=i=>c[i].close>c[i].open,bear=i=>c[i].close<c[i].open,range=i=>c[i].high-c[i].low; const p=[]; if(lower(last)>2*body(last)&&upper(last)<body(last))p.push({name:'Молот',dir:'бычий'}); else if(lower(last)>2*body(last)&&upper(last)<body(last)&&bear(last))p.push({name:'Повешенный',dir:'медвежий'}); if(body(last)<=0.05*range(last))p.push({name:'Доджи',dir:'нейтральный'}); if(bull(last)&&bear(prev)&&c[last].close>c[prev].open&&c[last].open<c[prev].close)p.push({name:'Бычье поглощение',dir:'бычий'}); if(bear(last)&&bull(prev)&&c[last].close<c[prev].open&&c[last].open>c[prev].close)p.push({name:'Медвежье поглощение',dir:'медвежий'}); if(bear(prev2)&&bull(last)&&c[last].close>(c[prev2].open+c[prev2].close)/2&&body(prev)<body(prev2)*0.3)p.push({name:'Утренняя звезда',dir:'бычий'}); if(bull(prev2)&&bear(last)&&c[last].close<(c[prev2].open+c[prev2].close)/2&&body(prev)<body(prev2)*0.3)p.push({name:'Вечерняя звезда',dir:'медвежий'}); if(bull(last)&&bull(prev)&&bull(prev2)&&c[last].close>c[prev].close&&c[prev].close>c[prev2].close)p.push({name:'Три белых солдата',dir:'бычий'}); if(bear(last)&&bear(prev)&&bear(prev2)&&c[last].close<c[prev].close&&c[prev].close<c[prev2].close)p.push({name:'Три чёрных вороны',dir:'медвежий'}); if(c[last].high<=c[prev].high&&c[last].low>=c[prev].low&&body(last)<body(prev))p.push({name:'Харами',dir:bull(prev)?'медвежий':'бычий'}); return p; }
+            function findSupportResistance(candles,lookback=50){ const len=candles.length; if(len<lookback)lookback=len; const start=len-lookback; const seg=candles.slice(start); const highs=seg.map(c=>c.high),lows=seg.map(c=>c.low); function localMax(arr){ const idx=[]; for(let i=1;i<arr.length-1;i++)if(arr[i]>arr[i-1]&&arr[i]>arr[i+1])idx.push(i+start); return idx; } function localMin(arr){ const idx=[]; for(let i=1;i<arr.length-1;i++)if(arr[i]<arr[i-1]&&arr[i]<arr[i+1])idx.push(i+start); return idx; } const peaks=localMax(highs),valleys=localMin(lows); const tol=candles[len-1].close*0.005; function cluster(indices,prices){ if(indices.length===0)return[]; const lvls=[]; let cluster=[prices[indices[0]]]; for(let i=1;i<indices.length;i++){ const val=prices[indices[i]]; const avg=cluster.reduce((a,b)=>a+b,0)/cluster.length; if(Math.abs(val-avg)<tol)cluster.push(val); else{ lvls.push({price:avg,strength:cluster.length}); cluster=[val]; } } lvls.push({price:cluster.reduce((a,b)=>a+b,0)/cluster.length,strength:cluster.length}); return lvls.filter(l=>l.strength>=2).sort((a,b)=>b.strength-a.strength); } return {resistance:cluster(peaks,candles.map(c=>c.high)).slice(0,2),support:cluster(valleys,candles.map(c=>c.low)).slice(0,2)}; }
+            function analyzeWithDetails(data){ if(data.length<52)return{signal:'NEUTRAL',confidence:0,details:[]}; const last=data.length-1; const sma20=SMA(data,20),sma50=SMA(data,50); const rsiVal=RSI(data,14),macdInd=MACD(data),boll=Bollinger(data); const stoch=Stochastic(data),adxInd=ADX(data),ichi=Ichimoku(data); const obvArr=OBV(data); const details=[]; let score=0,maxScore=0;
+                if(sma20[last]&&sma50[last]){maxScore+=2;if(sma20[last]>sma50[last]){score+=2;details.push({ind:'SMA20/50',value:'SMA20 > SMA50',effect:'+2'});}else{score-=2;details.push({ind:'SMA20/50',value:'SMA20 < SMA50',effect:'-2'});}}
+                if(rsiVal[last]!==null){maxScore+=2;if(rsiVal[last]<30){score+=2;details.push({ind:'RSI',value:rsiVal[last].toFixed(1)+' (перепродан)',effect:'+2'});}else if(rsiVal[last]>70){score-=2;details.push({ind:'RSI',value:rsiVal[last].toFixed(1)+' (перекуплен)',effect:'-2'});}else details.push({ind:'RSI',value:rsiVal[last].toFixed(1),effect:'0'});}
+                if(macdInd.macdLine[last]!==undefined&&macdInd.signalLine[last]!==undefined){maxScore+=2;if(macdInd.macdLine[last]>macdInd.signalLine[last]){score+=2;details.push({ind:'MACD',value:'MACD > Signal',effect:'+2'});}else{score-=2;details.push({ind:'MACD',value:'MACD < Signal',effect:'-2'});}}
+                if(boll.upper[last]&&boll.lower[last]){maxScore+=1;if(data[last].close<=boll.lower[last]){score+=1;details.push({ind:'Bollinger',value:'Цена у нижней полосы',effect:'+1'});}else if(data[last].close>=boll.upper[last]){score-=1;details.push({ind:'Bollinger',value:'Цена у верхней полосы',effect:'-1'});}else details.push({ind:'Bollinger',value:'Внутри полос',effect:'0'});}
+                if(stoch.k[last]&&stoch.d[last]){maxScore+=2;if(stoch.k[last]<20&&stoch.d[last]<20){score+=2;details.push({ind:'Stochastic',value:'Перепродан',effect:'+2'});}else if(stoch.k[last]>80&&stoch.d[last]>80){score-=2;details.push({ind:'Stochastic',value:'Перекуплен',effect:'-2'});}else details.push({ind:'Stochastic',value:'Нейтрально',effect:'0'});}
+                if(adxInd.adx[last]&&adxInd.plusDI[last]&&adxInd.minusDI[last]){maxScore+=1;if(adxInd.adx[last]>25){if(adxInd.plusDI[last]>adxInd.minusDI[last]){score+=1;details.push({ind:'ADX',value:'Сильный тренд вверх',effect:'+1'});}else{score-=1;details.push({ind:'ADX',value:'Сильный тренд вниз',effect:'-1'});}}else details.push({ind:'ADX',value:'Слабый тренд',effect:'0'});}
+                if(ichi.senkouA[last]&&ichi.senkouB[last]){maxScore+=1;const cloudTop=Math.max(ichi.senkouA[last],ichi.senkouB[last]),cloudBottom=Math.min(ichi.senkouA[last],ichi.senkouB[last]);if(data[last].close>cloudTop){score+=1;details.push({ind:'Ichimoku',value:'Цена выше облака',effect:'+1'});}else if(data[last].close<cloudBottom){score-=1;details.push({ind:'Ichimoku',value:'Цена ниже облака',effect:'-1'});}else details.push({ind:'Ichimoku',value:'Внутри облака',effect:'0'});}
+                if(obvArr.length>50){const obvSMA=SMA(data.map((d,i)=>({close:obvArr[i]})),20);if(obvSMA[last]&&obvSMA[last-1]){maxScore+=1;if(obvSMA[last]>obvSMA[last-1]){score+=1;details.push({ind:'OBV',value:'Рост объёма',effect:'+1'});}else{score-=1;details.push({ind:'OBV',value:'Падение объёма',effect:'-1'});}}}
+                const confidence=maxScore?Math.min(100,Math.round((Math.abs(score)/maxScore)*100)):0;
+                const signal=score>0?'LONG':score<0?'SHORT':'NEUTRAL';
+                return {signal,confidence,details,rsi:rsiVal[last],macd:macdInd.macdLine[last]}; }
+
+            function generateAdvice(signal,levels,currentPrice){ const sup=levels.support[0]?.price,res=levels.resistance[0]?.price; if(signal==='LONG'){ const entry=res?res:currentPrice*1.01,stop=sup?sup:currentPrice*0.99; return `📈 LONG: вход при пробое ${entry.toFixed(2)}, стоп ${stop.toFixed(2)}, цель ${(entry+(entry-stop)).toFixed(2)}`; } else if(signal==='SHORT'){ const entry=sup?sup:currentPrice*0.99,stop=res?res:currentPrice*1.01; return `📉 SHORT: вход при пробое ${entry.toFixed(2)}, стоп ${stop.toFixed(2)}, цель ${(entry-(stop-entry)).toFixed(2)}`; } else return `⏸️ Боковик: ждите пробой поддержки/сопротивления`; }
+            function clearExtraLines(){ extraLines.forEach(s=>chart.removeSeries(s)); extraLines=[]; }
+
+            async function updateAll(){
+                try{
+                    const data=await fetchKlines(currentSymbol,currentInterval);
+                    if(!Array.isArray(data)||data.length===0)return;
+                    lastClose=data[data.length-1].close;
+                    candleSeries.setData(data.map(c=>({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close})));
+                    volumeSeries.setData(data.map(c=>({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(38,166,154,0.5)':'rgba(239,83,80,0.5)'})));
+                    const sma20=SMA(data,20),sma50=SMA(data,50),boll=Bollinger(data);
+                    sma20Line.setData(data.map((c,i)=>sma20[i]?{time:c.time,value:sma20[i]}:null).filter(Boolean));
+                    sma50Line.setData(data.map((c,i)=>sma50[i]?{time:c.time,value:sma50[i]}:null).filter(Boolean));
+                    bollUpper.setData(data.map((c,i)=>boll.upper[i]?{time:c.time,value:boll.upper[i]}:null).filter(Boolean));
+                    bollLower.setData(data.map((c,i)=>boll.lower[i]?{time:c.time,value:boll.lower[i]}:null).filter(Boolean));
+                    const analysis=analyzeWithDetails(data);
+                    lastAnalysisData=analysis;
+                    const emoji=analysis.signal==='LONG'?'🟢':analysis.signal==='SHORT'?'🔴':'⚪';
+                    signalDisplay.textContent=`СИГНАЛ: ${emoji} ${analysis.signal}`;
+                    signalDisplay.style.background=analysis.signal==='LONG'?'#1b5e20':analysis.signal==='SHORT'?'#b71c1c':'#2a2e39';
+                    confidenceDisplay.textContent=`${analysis.confidence}%`;
+                    rsiDisplay.textContent=analysis.rsi!==null?analysis.rsi.toFixed(1):'--';
+                    macdDisplay.textContent=analysis.macd!==undefined?analysis.macd.toFixed(4):'--';
+                    const candlePatterns=detectCandlePatterns(data);
+                    patternsDisplay.innerHTML=candlePatterns.length?candlePatterns.map(p=>`<span class="pattern-badge">${p.name} (${p.dir})</span>`).join(' '):'---';
+                    const levels=findSupportResistance(data);
+                    clearExtraLines();
+                    levels.support.forEach(l=>{ const line=chart.addLineSeries({color:'#26a69a',lineWidth:2,lineStyle:1,priceLineVisible:false,lastValueVisible:false}); line.setData([{time:data[0].time,value:l.price},{time:data[data.length-1].time,value:l.price}]); extraLines.push(line); });
+                    levels.resistance.forEach(l=>{ const line=chart.addLineSeries({color:'#ef5350',lineWidth:2,lineStyle:1,priceLineVisible:false,lastValueVisible:false}); line.setData([{time:data[0].time,value:l.price},{time:data[data.length-1].time,value:l.price}]); extraLines.push(line); });
+                    supportDisplay.textContent=levels.support[0]?.price.toFixed(2)||'--';
+                    resistanceDisplay.textContent=levels.resistance[0]?.price.toFixed(2)||'--';
+                    const currentPrice=data[data.length-1].close;
+                    let stopLoss,takeProfit;
+                    if(analysis.signal==='LONG'){ stopLoss=levels.support[0]?.price||currentPrice*0.99; takeProfit=levels.resistance[0]?.price||currentPrice*1.02; }
+                    else if(analysis.signal==='SHORT'){ stopLoss=levels.resistance[0]?.price||currentPrice*1.01; takeProfit=levels.support[0]?.price||currentPrice*0.98; }
+                    else { stopLoss=currentPrice*0.99; takeProfit=currentPrice*1.01; }
+                    stopLossDisplay.textContent=stopLoss.toFixed(2);
+                    takeProfitDisplay.textContent=takeProfit.toFixed(2);
+                    updatePriceOnly();
+                }catch(e){console.error(e);}
+            }
+
+            function playNotificationSound(){ try{ const a=new (window.AudioContext||window.webkitAudioContext)(); const o=a.createOscillator(),g=a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value=800; o.start(); g.gain.exponentialRampToValueAtTime(0.00001,a.currentTime+0.3); o.stop(a.currentTime+0.3); }catch(e){} }
+            async function scanAllCoins(){ for(const coin of ALL_COINS){ try{ const data=await fetchKlines(coin,'1m'); if(!data||data.length<52)continue; const analysis=analyzeWithDetails(data); if(analysis.confidence>=65&&analysis.signal!=='NEUTRAL'){ const now=Date.now(),key=`${coin}_1m`; if(lastNotified[key]&&(now-lastNotified[key])<120000)continue; lastNotified[key]=now; if(Notification.permission==='granted') new Notification(`Сигнал ${analysis.signal}`,{body:`${coin.replace('USDT','')} ${analysis.confidence}%`,icon:'/static/icon.png'}); playNotificationSound(); const notif=document.createElement('div'); notif.className=`notification ${analysis.signal==='SHORT'?'sell':''}`; notif.innerHTML=`<span>${coin.replace('USDT','')} ${analysis.signal} ${analysis.confidence}%</span><span style="font-size:12px;color:#aaa;">нажми</span>`; notif.addEventListener('click',()=>{ symbolSelect.value=coin; currentSymbol=coin; updateAll(); notif.remove(); }); notificationsContainer.appendChild(notif); setTimeout(()=>{ if(notif.parentNode)notif.remove(); },12000); } }catch(e){} } }
+
+            // Обработчики
+            signalDisplay.addEventListener('click',()=>{ if(lastAnalysisData&&lastAnalysisData.details) showExplanation(lastAnalysisData.details,lastAnalysisData.signal,lastAnalysisData.confidence); });
+            function showExplanation(details,signal,confidence){ modalTitle.textContent=`Сигнал: ${signal} (${confidence}%)`; modalTable.innerHTML=details.map(d=>`<tr><td>${d.ind}</td><td>${d.value}</td><td class="${d.effect.startsWith('+')?'positive':d.effect.startsWith('-')?'negative':''}">${d.effect}</td></tr>`).join(''); modalConclusion.textContent=`Итоговый счёт: ${details.reduce((s,d)=>s+parseInt(d.effect||'0'),0)}`; modal.style.display='block'; }
+            closeModal.onclick=()=>modal.style.display='none';
+            window.onclick=(e)=>{ if(e.target===modal)modal.style.display='none'; };
+            symbolSelect.addEventListener('change',()=>{ currentSymbol=symbolSelect.value; updateAll(); });
+            intervalSelect.addEventListener('change',()=>{ currentInterval=intervalSelect.value; updateAll(); });
+
+            // Запуск
+            updateAll();
+            setInterval(updatePriceOnly,5000);       // цена каждые 5 секунд (экономия лимита)
+            setInterval(()=>{ const now=Date.now(); const remaining=INTERVAL_MS[currentInterval]-(now%INTERVAL_MS[currentInterval]); timerDisplay.textContent=Math.ceil(remaining/1000)+' сек'; },1000);
+            setInterval(updateAll,60000);            // свечи каждую минуту
+            setInterval(scanAllCoins,300000);        // сканирование всех монет раз в 5 минут (опционально)
+            window.addEventListener('resize',()=>{ chart.resize(document.getElementById('chart').clientWidth,document.getElementById('chart').clientHeight); volumeChart.resize(document.getElementById('volume-chart').clientWidth,document.getElementById('volume-chart').clientHeight); });
+        }
+
+        if(window.LightweightCharts)initApp();
+        else document.addEventListener('DOMContentLoaded',()=>window.LightweightCharts&&initApp());
+    </script>
+</body>
+</html>
